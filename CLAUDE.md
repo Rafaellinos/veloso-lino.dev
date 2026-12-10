@@ -27,7 +27,7 @@ A personal site, **not** a professional portfolio. It is a hub for Rafael's iden
 
 - Astro (static output only), strict TypeScript, Tailwind CSS, Lucide icons, JetBrains Mono **self-hosted**.
 - No backend, database, auth, SSR, required external services, or client-side frameworks such as React without a technical reason. Use browser JS only for interactivity.
-- Hosting target: S3 + CloudFront. A GitHub Actions workflow installs from the lockfile, then runs lint, typecheck, tests and build, and uploads the build artifact. Only _document_ the AWS OIDC deployment. **Never provision AWS resources or deploy without explicit authorization.**
+- Hosting: S3 + CloudFront, managed by Terraform in `infra/` (state in S3, see `infra/backend.hcl`; `infra/bootstrap/` holds the state bucket and the GitHub OIDC deploy role). `ci.yml` runs lint, typecheck, tests and build; `deploy.yml` runs after CI succeeds on `main`, applies Terraform and runs `infra/publish.sh`. The ACM certificate is shared with other sites and only read as a data source. The repo is public: never print resource IDs, ARNs or the account ID in CI logs, and never commit them outside Terraform config. **Never apply Terraform, change AWS resources or deploy without explicit authorization.**
 - ESLint + Prettier, a committed lockfile, unit tests for the terminal parser and commands, and tests for critical UI behaviour.
 
 ## Architecture

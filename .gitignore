@@ -24,3 +24,12 @@ npm-debug.log*
 
 # test output
 coverage/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+backend_override.tf
+crash.log

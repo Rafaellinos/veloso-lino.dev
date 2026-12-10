@@ -1,0 +1,68 @@
+name: Deploy
+
+# Publica só depois que o CI (lint, typecheck, testes e build) passar na main.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Um deploy por vez; o lockfile do S3 também protege o estado do Terraform.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  id-token: write # token OIDC para a AWS, sem chaves guardadas
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      # O ID único do papel (AROA...) revela o ID da conta e aparece no passo seguinte.
+      - name: Ocultar o ID do papel
+        run: echo "::add-mask::${{ secrets.AWS_DEPLOY_ROLE_ID }}"
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }} # secret: o ID da conta fica oculto nos logs públicos
+          aws-region: us-east-1
+          mask-aws-account-id: true
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '~1.17'
+          terraform_wrapper: false # publish.sh lê `terraform output -raw`
+
+      # Logs de repositório público são públicos: o plano lista IDs e ARNs, então só o resumo
+      # é impresso. Em caso de erro, aparecem só as linhas de erro (com o ID da conta oculto).
+      - name: Terraform apply
+        working-directory: infra
+        run: |
+          terraform init -input=false -no-color -backend-config=backend.hcl > "$RUNNER_TEMP/init.log" 2>&1 \
+            || { grep -E '^(Error|│)' "$RUNNER_TEMP/init.log"; exit 1; }
+          terraform apply -input=false -auto-approve -no-color > "$RUNNER_TEMP/apply.log" 2>&1 \
+            || { grep -E '^(Error|│)' "$RUNNER_TEMP/apply.log"; exit 1; }
+          grep -E '^Apply complete' "$RUNNER_TEMP/apply.log"
+
+      - name: Publicar o site
+        run: bash infra/publish.sh

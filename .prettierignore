@@ -4,3 +4,6 @@ node_modules
 package-lock.json
 src/assets/fonts
 instrucoes.md
+infra/.terraform
+infra/bootstrap/.terraform
+infra/functions

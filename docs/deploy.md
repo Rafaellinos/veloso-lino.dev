@@ -1,155 +1,102 @@
-# Deploy: S3 + CloudFront com GitHub Actions (OIDC)
+# Deploy: S3 + CloudFront com Terraform e GitHub Actions (OIDC)
 
-> Este documento só descreve a configuração. Nenhum recurso da AWS foi criado
-> e nenhum deploy foi feito. O workflow atual (`.github/workflows/ci.yml`) para
-> no artefato `site-dist`.
+O site é 100% estático: `npm run build` gera `dist/`, que vai para um bucket S3 privado servido
+pelo CloudFront. A infraestrutura fica em `infra/`, em Terraform.
 
-O site é 100% estático: `npm run build` gera `dist/` com HTML, CSS, JS,
-fontes e imagens. Basta servir essa pasta.
+## Estrutura
 
-## 1. Bucket S3 (privado)
+| Caminho                        | O que é                                                               |
+| ------------------------------ | --------------------------------------------------------------------- |
+| `infra/bootstrap/`             | bucket do estado do Terraform e papel IAM da esteira (aplicado 1 vez) |
+| `infra/*.tf`                   | bucket do site, bucket de logs, CloudFront, OAC, função e cabeçalhos  |
+| `infra/functions/`             | CloudFront Function que resolve `/en/` para `/en/index.html`          |
+| `infra/backend.hcl`            | bucket e região do estado, usado no computador e no GitHub Actions    |
+| `infra/publish.sh`             | envia o `dist/` para o bucket com os cabeçalhos de cache certos       |
+| `.github/workflows/deploy.yml` | aplica o Terraform e publica depois que o CI passa na `main`          |
 
-- Crie um bucket (ex.: `veloso-lino-dev-site`), com **Block Public Access
-  ligado**. Não use "static website hosting": o CloudFront acessa o bucket
-  pela API, via Origin Access Control (OAC).
-- Criptografia padrão (SSE-S3) e versionamento opcional.
+O estado fica no bucket de `infra/backend.hcl`, com versionamento e trava nativa do S3
+(`use_lockfile`). O bootstrap guarda o próprio estado no mesmo bucket (chave `bootstrap/`); a
+stack do site usa a chave `site/`.
 
-## 2. Distribuição CloudFront
+### O que a stack cria
 
-- Origem: o bucket S3, com **OAC**. Aplique no bucket a política que o console
-  do CloudFront sugere (`s3:GetObject` apenas para a distribuição).
-- Certificado ACM em `us-east-1` para `veloso-lino.dev` e alias do domínio.
-- Viewer protocol policy: redirect HTTP → HTTPS. Compressão ligada.
-- Default root object: `index.html`.
-- **Índice de diretórios**: o Astro gera `/en/index.html`, mas o CloudFront
-  não resolve `/en/` sozinho. Associe uma CloudFront Function (viewer request):
+- Bucket do site privado (Block Public Access, `BucketOwnerEnforced`, SSE-S3). Só o CloudFront lê,
+  via OAC, e a política nega qualquer acesso sem HTTPS.
+- Bucket de logs do CloudFront, com expiração em 90 dias.
+- Distribuição com `veloso-lino.dev`, TLS 1.2+ (`TLSv1.2_2021`), HTTP/2 e HTTP/3, IPv6, redirect
+  para HTTPS, 403/404 → `/404.html` e cache `Managed-CachingOptimized`, que respeita o
+  `Cache-Control` de cada arquivo.
+- Política de cabeçalhos: HSTS, CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` e
+  `Permissions-Policy`.
+- O certificado ACM (`veloso-lino.dev` + `*.veloso-lino.dev`) é compartilhado com outros sites e
+  só é **lido** (`data "aws_acm_certificate"`), nunca gerenciado por esta stack.
 
-  ```js
-  function handler(event) {
-    var request = event.request;
-    if (request.uri.endsWith('/')) request.uri += 'index.html';
-    else if (!request.uri.includes('.')) request.uri += '/index.html';
-    return request;
-  }
-  ```
-
-- **Erros**: custom error responses para 403 e 404 → `/404.html`, código 404.
-- **Cabeçalhos de segurança**: response headers policy com HSTS,
-  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`
-  e uma CSP. O site tem scripts inline pequenos (tema antes da pintura, dados
-  JSON do terminal e JSON-LD), então use hashes ou, no mínimo:
-  `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`.
-
-## 3. Cache
+### Cache
 
 | Caminho      | Cache-Control                         |
 | ------------ | ------------------------------------- |
 | `/_astro/*`  | `public, max-age=31536000, immutable` |
 | todo o resto | `public, max-age=0, must-revalidate`  |
 
-Os arquivos em `_astro/` têm hash no nome, então podem ficar em cache para
-sempre. O HTML precisa ser revalidado a cada visita.
+Os arquivos em `_astro/` têm hash no nome; o HTML é revalidado a cada visita, então não é preciso
+invalidar o CloudFront após publicar.
 
-## 4. Acesso do GitHub Actions via OIDC (sem chaves permanentes)
+## DNS na Cloudflare
 
-1. No IAM, crie o identity provider OIDC `token.actions.githubusercontent.com`
-   com audience `sts.amazonaws.com`.
-2. Crie uma role (ex.: `github-deploy-veloso-lino-dev`) com esta trust policy,
-   trocando `ACCOUNT_ID`, `OWNER` e `REPO`:
+Os registros são criados à mão, com o proxy **desligado** (nuvem cinza):
 
-   ```json
-   {
-     "Version": "2012-10-17",
-     "Statement": [
-       {
-         "Effect": "Allow",
-         "Principal": {
-           "Federated": "arn:aws:iam::ACCOUNT_ID:oidc-provider/token.actions.githubusercontent.com"
-         },
-         "Action": "sts:AssumeRoleWithWebIdentity",
-         "Condition": {
-           "StringEquals": {
-             "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-             "token.actions.githubusercontent.com:sub": "repo:OWNER/REPO:environment:production"
-           }
-         }
-       }
-     ]
-   }
-   ```
+| Tipo  | Nome | Destino                                                      |
+| ----- | ---- | ------------------------------------------------------------ |
+| CNAME | `@`  | saída `terraform -chdir=infra output -raw cloudfront_domain` |
 
-   Restringir o `sub` a um environment (`production`) permite exigir aprovação
-   manual no GitHub antes de cada deploy.
+Mantenha o registro CNAME de validação do certificado (`_3651ae9d...`): o ACM o usa para renovar
+o certificado automaticamente.
 
-3. Permissões mínimas da role:
+## Esteira (GitHub Actions)
 
-   ```json
-   {
-     "Version": "2012-10-17",
-     "Statement": [
-       {
-         "Effect": "Allow",
-         "Action": "s3:ListBucket",
-         "Resource": "arn:aws:s3:::veloso-lino-dev-site"
-       },
-       {
-         "Effect": "Allow",
-         "Action": ["s3:PutObject", "s3:DeleteObject"],
-         "Resource": "arn:aws:s3:::veloso-lino-dev-site/*"
-       },
-       {
-         "Effect": "Allow",
-         "Action": "cloudfront:CreateInvalidation",
-         "Resource": "arn:aws:cloudfront::ACCOUNT_ID:distribution/DISTRIBUTION_ID"
-       }
-     ]
-   }
-   ```
+`deploy.yml` roda quando o workflow `CI` termina com sucesso na `main` (ou manualmente). Ele
+compila o site, roda `terraform apply` em `infra/` e executa `publish.sh`.
 
-4. No GitHub, crie o environment `production` e as variáveis (não secrets,
-   pois não são credenciais): `AWS_ROLE_ARN`, `AWS_REGION`, `S3_BUCKET`,
-   `CLOUDFRONT_DISTRIBUTION_ID`.
+O GitHub assume o papel `veloso-lino-dev-github-deploy` via OIDC, sem chaves guardadas. A trust
+policy aceita só a branch `main` deste repositório, identificado pelo sub imutável do GitHub
+(IDs do dono e do repositório). O papel acessa apenas o estado em `site/`, os buckets
+`veloso-lino-dev-site-*` e `veloso-lino-dev-cf-logs-*`, o CloudFront e a leitura do ACM.
 
-## 5. Job de deploy (adicionar ao `ci.yml` quando autorizado)
+Como o repositório é público, os logs da esteira também são: o ARN do papel e o ID dele são
+_secrets_ (ocultados nos logs) e o workflow imprime só o resumo do Terraform. Antes do primeiro
+deploy, configure:
 
-```yaml
-deploy:
-  needs: build
-  if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-  runs-on: ubuntu-latest
-  environment: production
-  permissions:
-    contents: read
-    id-token: write # necessário para o OIDC
-  steps:
-    - uses: actions/download-artifact@v4
-      with:
-        name: site-dist
-        path: dist
-
-    - uses: aws-actions/configure-aws-credentials@v4
-      with:
-        role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-        aws-region: ${{ vars.AWS_REGION }}
-
-    - name: Enviar assets com hash (cache longo)
-      run: >
-        aws s3 sync dist/_astro "s3://${{ vars.S3_BUCKET }}/_astro"
-        --cache-control "public, max-age=31536000, immutable"
-
-    - name: Enviar o restante (revalidação)
-      run: >
-        aws s3 sync dist "s3://${{ vars.S3_BUCKET }}" --delete
-        --exclude "_astro/*"
-        --cache-control "public, max-age=0, must-revalidate"
-
-    - name: Invalidar o CloudFront
-      run: >
-        aws cloudfront create-invalidation
-        --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}"
-        --paths "/*"
+```sh
+terraform -chdir=infra/bootstrap output -raw deploy_role_arn | gh secret set AWS_DEPLOY_ROLE_ARN
+aws iam get-role --role-name veloso-lino-dev-github-deploy --query Role.RoleId --output text \
+  | gh secret set AWS_DEPLOY_ROLE_ID
 ```
 
-Observação: o `--delete` do segundo `sync` ignora `_astro/`, então assets
-antigos ficam no bucket (útil para páginas ainda em cache). Limpe-os de vez em
-quando ou com uma lifecycle rule.
+## Pelo computador
+
+Requer Terraform ≥ 1.10, AWS CLI e credenciais da conta.
+
+```sh
+terraform -chdir=infra init -backend-config=backend.hcl
+terraform -chdir=infra apply
+npm run build
+bash infra/publish.sh
+```
+
+Para alterar o bootstrap (bucket do estado ou papel da esteira):
+
+```sh
+terraform -chdir=infra/bootstrap init -backend-config=../backend.hcl
+terraform -chdir=infra/bootstrap apply
+```
+
+### Do zero, em outra conta
+
+1. Em `infra/bootstrap/`, crie um `backend_override.tf` com `terraform { backend "local" {} }`,
+   rode `init` e `apply`, anote a saída `state_bucket` e coloque-a em `infra/backend.hcl`.
+2. Apague o override e migre o estado: `terraform init -migrate-state -backend-config=../backend.hcl`.
+3. Ajuste `bucket_suffix` em `infra/variables.tf` (nomes de bucket são globais), rode o `apply` de
+   `infra/`, crie o CNAME na Cloudflare e configure os secrets acima.
+
+A conta precisa de um certificado ACM emitido em `us-east-1` para o domínio e do provedor OIDC
+`token.actions.githubusercontent.com` (ambos lidos como `data`).

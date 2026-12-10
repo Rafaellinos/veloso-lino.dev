@@ -74,10 +74,10 @@ também existe sem JavaScript, nas seções da página.
 
 ## Publicação
 
-O CI (`.github/workflows/ci.yml`) roda lint, typecheck, testes e build, e
-publica `dist/` como artefato `site-dist`. O deploy para S3 + CloudFront com
-OIDC está documentado em [`docs/deploy.md`](docs/deploy.md), mas ainda não foi
-configurado.
+O site roda em S3 + CloudFront, com a infraestrutura em Terraform (`infra/`). O CI
+(`.github/workflows/ci.yml`) roda lint, typecheck, testes e build; quando ele passa na `main`, o
+workflow `deploy.yml` aplica o Terraform e publica o `dist/`, autenticado na AWS por OIDC. Detalhes,
+DNS e publicação manual em [`docs/deploy.md`](docs/deploy.md).
 
 Decisões técnicas: [`docs/decisions.md`](docs/decisions.md).
 
