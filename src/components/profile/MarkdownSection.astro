@@ -1,0 +1,30 @@
+---
+/**
+ * Seção `cat <arquivo>.md`: renderiza um texto de src/content/pages/<idioma>/.
+ * Usada por "sobre mim" e "neurodiversidade".
+ */
+import { getEntry, render } from 'astro:content';
+import type { Locale } from '../../config/site';
+import TerminalWindow from '../common/TerminalWindow.astro';
+
+interface Props {
+  locale: Locale;
+  id: string;
+  file: 'about' | 'neurodiversity';
+  title: string;
+}
+
+const { locale, id, file, title } = Astro.props;
+const entry = await getEntry('pages', `${locale}/${file}`);
+if (!entry) throw new Error(`Conteúdo ausente: src/content/pages/${locale}/${file}.md`);
+const { Content } = await render(entry);
+---
+
+<TerminalWindow id={id} title={title} command={`cat ${file}.md`} bar={`~/${file}.md`}>
+  <div class="flex flex-col gap-6 sm:flex-row sm:items-start">
+    <slot name="aside" />
+    <div class="prose-term max-w-prose">
+      <Content />
+    </div>
+  </div>
+</TerminalWindow>

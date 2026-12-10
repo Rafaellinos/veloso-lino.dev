@@ -1,0 +1,73 @@
+---
+import { asciiArt, profile } from '../../config/profile';
+import { site, type Locale } from '../../config/site';
+import { useTranslations } from '../../i18n/ui';
+import TerminalWindow from '../common/TerminalWindow.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const palette = ['green', 'blue', 'purple', 'yellow'] as const;
+---
+
+<TerminalWindow
+  id="fastfetch"
+  title={`${profile.name} — ${t.sections.fastfetch}`}
+  command="fastfetch"
+  level={1}
+>
+  <div class="grid items-center gap-6 md:grid-cols-[auto_1fr] md:gap-10">
+    <pre
+      class="ascii mx-auto text-xs leading-tight font-bold sm:text-sm md:mx-0"
+      aria-hidden="true"
+    >{asciiArt}</pre>
+
+    <div class="min-w-0">
+      <p class="font-bold" aria-hidden="true">
+        <span class="tone-green">{site.user}</span>@<span class="tone-blue">{site.host}</span>
+      </p>
+      <p class="tone-muted" aria-hidden="true">
+        ──────────────────
+      </p>
+      <dl class="grid grid-cols-[max-content_1fr] gap-x-4 text-sm sm:text-base">
+        {profile.fields.map((field) => (
+          <>
+            <dt class="font-bold tone-blue">{field.label[locale]}:</dt>
+            <dd>
+              {field.value[locale]}
+              {field.infinity && (
+                <span class="tone-purple" aria-hidden="true">
+                  {' '}
+                  ∞
+                </span>
+              )}
+            </dd>
+          </>
+        ))}
+      </dl>
+      <p class="mt-3 flex gap-1.5" aria-hidden="true">
+        {[...palette, ...palette].map((tone, i) => (
+          <span class:list={[`tone-${tone}`, i >= palette.length && 'opacity-60']}>●</span>
+        ))}
+      </p>
+    </div>
+  </div>
+
+  <p class="mt-6 max-w-prose border-l-2 border-purple pl-4 text-base sm:text-lg">
+    {t.intro}
+    <span class="cursor" aria-hidden="true"></span>
+  </p>
+</TerminalWindow>
+
+<style>
+  /* Gradiente nas cores da neurodiversidade sobre a arte ASCII (decorativa). */
+  .ascii {
+    background: linear-gradient(90deg, var(--blue), var(--purple), var(--yellow), var(--green));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+</style>

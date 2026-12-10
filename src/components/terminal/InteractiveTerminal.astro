@@ -1,0 +1,139 @@
+---
+/**
+ * Terminal interativo: só uma simulação no navegador (ver controller.ts).
+ * Sem JavaScript, mostra um aviso; o conteúdo continua nas seções acima.
+ */
+import { getEntry } from 'astro:content';
+import { prompt, type Locale } from '../../config/site';
+import { useTranslations } from '../../i18n/ui';
+import { markdownToParagraphs } from '../../utils/markdown';
+import { publicCommands } from '../../utils/terminal/commands';
+import type { TerminalContent } from '../../utils/terminal/types';
+import TerminalWindow from '../common/TerminalWindow.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+
+const [about, neurodiversity, now] = await Promise.all([
+  getEntry('pages', `${locale}/about`),
+  getEntry('pages', `${locale}/neurodiversity`),
+  getEntry('now', locale),
+]);
+if (!about || !neurodiversity || !now)
+  throw new Error(`Conteúdo do terminal ausente para ${locale}`);
+
+const { updated, ...lists } = now.data;
+const content: TerminalContent = {
+  about: markdownToParagraphs(about.body ?? ''),
+  neurodiversity: markdownToParagraphs(neurodiversity.body ?? ''),
+  now: {
+    ...lists,
+    ...(updated
+      ? { updated: updated.toLocaleDateString(locale, { dateStyle: 'long', timeZone: 'UTC' }) }
+      : {}),
+  },
+};
+// `<` escapado para que o JSON nunca feche a tag <script>.
+const payload = JSON.stringify({ locale, content }).replace(/</g, '\\u003c');
+const quick = publicCommands().filter((name) => name !== 'clear' && name !== 'exit');
+---
+
+<TerminalWindow
+  id="terminal"
+  title={t.sections.terminal}
+  command="./terminal.sh"
+  bar="~/terminal.sh"
+>
+  <noscript>
+    <p class="tone-muted">{t.terminal.noscript}</p>
+  </noscript>
+
+  <div class="js-only" data-terminal>
+    <script type="application/json" data-terminal-content set:html={payload} />
+    <p id="terminal-hint" class="mb-3 text-sm tone-muted">
+      {t.terminal.hint}
+    </p>
+
+    <div data-terminal-window class="rounded-lg border border-line bg-bg">
+      <div
+        data-terminal-output
+        role="log"
+        aria-live="polite"
+        aria-label={t.terminal.outputLabel}
+        class="max-h-[26rem] min-h-40 overflow-y-auto p-3 text-sm sm:p-4"
+        tabindex="0"
+      ></div>
+      <form
+        data-terminal-form
+        class="flex items-center gap-2 border-t border-line px-3 py-2 sm:px-4"
+        autocomplete="off"
+      >
+        <label for="terminal-input" class="shrink-0 text-sm font-bold tone-green">
+          <span aria-hidden="true">{prompt}</span>
+          <span class="sr-only">{t.terminal.inputLabel}</span>
+        </label>
+        <input
+          id="terminal-input"
+          data-terminal-input
+          type="text"
+          name="command"
+          class="min-w-0 flex-1 bg-transparent text-base text-fg caret-green outline-none sm:text-sm"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="send"
+          maxlength="256"
+          aria-describedby="terminal-hint"
+        />
+      </form>
+    </div>
+
+    <button
+      type="button"
+      data-terminal-reopen
+      hidden
+      class="rounded-md border border-line px-3 py-2 text-sm tone-green hover:border-muted"
+    >
+      {t.terminal.reopen}
+    </button>
+
+    <div class="mt-4">
+      <p id="quick-commands" class="mb-2 text-xs tone-muted">
+        {t.terminal.quickCommands}:
+      </p>
+      <ul class="flex flex-wrap gap-2" aria-labelledby="quick-commands">
+        {quick.map((name) => (
+          <li>
+            <button
+              type="button"
+              data-run={name}
+              class="rounded-md border border-line px-2.5 py-1 text-sm tone-green hover:border-muted"
+            >
+              {name}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</TerminalWindow>
+
+<style>
+  /* O foco do campo fica visível no contorno da linha de comando. */
+  [data-terminal-form]:focus-within {
+    outline: 2px solid var(--blue);
+    outline-offset: -2px;
+  }
+</style>
+
+<script>
+  import { mountTerminal } from './controller';
+
+  const root = document.querySelector<HTMLElement>('[data-terminal]');
+  const data = root?.querySelector('[data-terminal-content]')?.textContent;
+  if (root && data) mountTerminal(root, JSON.parse(data));
+</script>

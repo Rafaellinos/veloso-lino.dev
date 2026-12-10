@@ -1,0 +1,201 @@
+@import 'tailwindcss';
+
+/* ── Paleta ────────────────────────────────────────────────────────────
+   Escuro (padrão) inspirado no GitHub Dark; claro no GitHub Light.
+   Todas as cores de texto passam em WCAG AA nas superfícies do tema. */
+:root,
+[data-theme='dark'] {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --fg: #e6edf3;
+  --muted: #8b949e;
+  --green: #7ee787;
+  --blue: #79c0ff;
+  --purple: #d2a8ff;
+  --yellow: #e3b341;
+  --red: #ffa198;
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --bg: #ffffff;
+  --surface: #f6f8fa;
+  --border: #d0d7de;
+  --fg: #1f2328;
+  --muted: #59636e;
+  --green: #116329;
+  --blue: #0550ae;
+  --purple: #8250df;
+  --yellow: #7d4e00;
+  --red: #cf222e;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-green: var(--green);
+  --color-blue: var(--blue);
+  --color-purple: var(--purple);
+  --color-yellow: var(--yellow);
+  --color-red: var(--red);
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-mono);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  /* Telas muito grandes (4K, ultrawide): texto um pouco maior. */
+  @media (min-width: 2200px) {
+    html {
+      font-size: 112.5%;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--blue) 30%, transparent);
+  }
+
+  a {
+    color: var(--blue);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  [id] {
+    scroll-margin-top: 1.5rem;
+  }
+}
+
+@layer components {
+  .tone-green {
+    color: var(--green);
+  }
+  .tone-blue {
+    color: var(--blue);
+  }
+  .tone-purple {
+    color: var(--purple);
+  }
+  .tone-yellow {
+    color: var(--yellow);
+  }
+  .tone-muted {
+    color: var(--muted);
+  }
+  .tone-error {
+    color: var(--red);
+  }
+
+  /* Janela de terminal: superfície, borda discreta e barra de título. */
+  .window {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    overflow: hidden;
+  }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+
+  .dots {
+    display: inline-flex;
+    gap: 0.375rem;
+  }
+
+  .dots > span {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 9999px;
+    background: var(--border);
+  }
+
+  /* Cursor de bloco estático: sem piscar (WCAG 2.2.2). */
+  .cursor {
+    display: inline-block;
+    width: 0.6em;
+    height: 1.15em;
+    margin-left: 0.15em;
+    vertical-align: text-bottom;
+    background: var(--fg);
+    opacity: 0.7;
+  }
+
+  /* Texto longo vindo do Markdown. */
+  .prose-term p + p {
+    margin-top: 1rem;
+  }
+
+  .prose-term code {
+    color: var(--green);
+  }
+
+  .term-line {
+    white-space: pre-wrap;
+    min-height: 1.7em;
+  }
+
+  .term-cmd {
+    color: var(--green);
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .term-cmd:hover {
+    text-decoration-style: solid;
+  }
+}
+
+/* Sem JavaScript, nada que dependa dele aparece. */
+html:not([data-js]) .js-only {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

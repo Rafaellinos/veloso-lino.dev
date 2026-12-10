@@ -1,0 +1,85 @@
+---
+import { ArrowUpRight, Briefcase, Heart, NotebookPen, Wallet } from '@lucide/astro';
+import { projects, type Project } from '../../config/projects';
+import type { Locale } from '../../config/site';
+import { useTranslations } from '../../i18n/ui';
+import TerminalWindow from '../common/TerminalWindow.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const icons = {
+  blog: NotebookPen,
+  heart: Heart,
+  wallet: Wallet,
+  briefcase: Briefcase,
+} satisfies Record<Project['icon'], unknown>;
+---
+
+<TerminalWindow
+  id="projects"
+  title={t.sections.projects}
+  command="ls -la ~/projects"
+  bar="~/projects"
+>
+  <p class="mb-3 text-sm tone-muted" aria-hidden="true">
+    {t.projects.total} {projects.length}
+  </p>
+  <ul class="grid gap-3 sm:grid-cols-2">
+    {projects.map((project) => {
+      const Icon = icons[project.icon];
+      return (
+        <li>
+          <a
+            href={project.url}
+            class="project group flex h-full flex-col gap-2 rounded-lg border border-line bg-bg p-4 text-fg no-underline"
+            style={`--accent: var(--${project.tone})`}
+          >
+            <span
+              class="flex items-center justify-between gap-3 text-xs tone-muted"
+              aria-hidden="true"
+            >
+              <span>{project.symlink ? 'lrwxrwxrwx' : 'drwxr-xr-x'} rafael</span>
+              <ArrowUpRight class="size-4 shrink-0 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </span>
+            <span class="flex items-center gap-2 text-lg font-bold" style="color: var(--accent)">
+              <Icon class="size-5 shrink-0" aria-hidden="true" />
+              <span>
+                {project.name}
+                {project.symlink ? (
+                  <span class="font-normal tone-muted" aria-hidden="true">
+                    {' '}
+                    →
+                  </span>
+                ) : (
+                  <span aria-hidden="true">/</span>
+                )}
+              </span>
+            </span>
+            <span class="font-bold">{project.title[locale]}</span>
+            <span class="text-sm tone-muted">{project.description[locale]}</span>
+            <span class="mt-auto pt-1 text-xs break-all" style="color: var(--accent)">
+              {project.host}
+            </span>
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+</TerminalWindow>
+
+<style>
+  /* Cada projeto tem sua cor de destaque dentro da paleta do terminal. */
+  .project {
+    border-left: 3px solid var(--accent);
+    transition: border-color 150ms ease;
+  }
+
+  .project:hover,
+  .project:focus-visible {
+    border-color: var(--accent);
+  }
+</style>

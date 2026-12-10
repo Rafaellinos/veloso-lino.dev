@@ -1,0 +1,60 @@
+---
+import { prompt } from '../config/site';
+import { homePath, useTranslations } from '../i18n/ui';
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+// Uma única 404 (servida pelo CloudFront), em pt-BR com resumo em inglês.
+const t = useTranslations('pt-BR');
+const en = useTranslations('en');
+---
+
+<BaseLayout locale="pt-BR" title={t.notFound.title} noindex>
+  <section class="window" aria-labelledby="not-found-title">
+    <div class="titlebar" aria-hidden="true">
+      <span class="dots">
+        <span></span>
+        <span></span>
+        <span></span>
+      </span>
+      <span>zsh — 404</span>
+    </div>
+    <div class="flex flex-col gap-3 p-4 sm:p-6">
+      <h1 id="not-found-title" class="font-bold">
+        {t.notFound.title}
+      </h1>
+      <p>
+        <span class="font-bold tone-green" aria-hidden="true">
+          {prompt}
+        </span>
+        <span aria-hidden="true"> cd </span>
+        <span class="tone-muted" data-path aria-hidden="true">
+          ./?
+        </span>
+      </p>
+      <p class="tone-error">{t.notFound.message}</p>
+      <p lang="en" class="tone-muted">
+        {en.notFound.message}
+      </p>
+      <p class="flex flex-wrap gap-4">
+        <a href={homePath('pt-BR')}>{t.notFound.back}</a>
+        <a href={homePath('en')} lang="en">
+          {en.notFound.back} (en)
+        </a>
+      </p>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  // Mostra o caminho pedido no "cd" (texto puro, nunca HTML).
+  const path = document.querySelector('[data-path]');
+  if (path) {
+    let pathname = location.pathname;
+    try {
+      pathname = decodeURIComponent(pathname);
+    } catch {
+      // URL malformada: mostra como veio.
+    }
+    path.textContent = pathname.slice(0, 80);
+  }
+</script>

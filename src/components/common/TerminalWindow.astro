@@ -1,0 +1,43 @@
+---
+/**
+ * Janela de terminal usada por todas as seções. O título da seção é o prompt
+ * com o comando "executado"; leitores de tela ouvem só o título legível.
+ */
+import { prompt } from '../../config/site';
+
+interface Props {
+  id: string;
+  /** Título legível da seção (lido por leitores de tela e mostrado como comentário). */
+  title: string;
+  /** Comando simulado, ex.: `ls -la ~/projects`. */
+  command: string;
+  /** Texto da barra de título da janela. */
+  bar?: string;
+  level?: 1 | 2;
+}
+
+const { id, title, command, bar = '~', level = 2 } = Astro.props;
+const Heading = level === 1 ? 'h1' : 'h2';
+---
+
+<section id={id} aria-labelledby={`${id}-title`} class="window">
+  <div class="titlebar" aria-hidden="true">
+    <span class="dots">
+      <span></span>
+      <span></span>
+      <span></span>
+    </span>
+    <span class="truncate">zsh — {bar}</span>
+  </div>
+  <div class="p-4 sm:p-6">
+    <Heading id={`${id}-title`} class="mb-4 text-sm font-normal sm:text-base">
+      <span class="sr-only">{title}</span>
+      <span aria-hidden="true">
+        <span class="font-bold tone-green">{prompt}</span>
+        <span class="text-fg">{` ${command} `}</span>
+        <span class="tone-muted">{`# ${title}`}</span>
+      </span>
+    </Heading>
+    <slot />
+  </div>
+</section>

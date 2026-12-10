@@ -1,0 +1,103 @@
+---
+import { Moon, Sun } from '@lucide/astro';
+import { locales, prompt, type Locale } from '../../config/site';
+import { homePath, useTranslations } from '../../i18n/ui';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const home = homePath(locale);
+const otherLocale = locales.find((l) => l !== locale) ?? locale;
+const nav = [
+  { href: '#about', label: t.nav.about },
+  { href: '#projects', label: t.nav.projects },
+  { href: '#interests', label: t.nav.interests },
+  { href: '#now', label: t.nav.now },
+  { href: '#terminal', label: t.nav.terminal },
+] as const;
+---
+
+<header class="flex flex-col gap-3 border-b border-line pb-4 text-sm">
+  <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <a href={home} class="font-bold no-underline" aria-label={`${prompt} ${t.header.home}`}>
+      <span class="tone-green">rafael@veloso-lino</span>
+      <span class="text-fg">:</span>
+      <span class="tone-blue">~</span>
+      <span class="text-fg">$</span>
+    </a>
+
+    <div class="flex items-center gap-4">
+      <span class="flex items-center gap-2 tone-muted">
+        <span class="inline-block size-2 rounded-full bg-green" aria-hidden="true"></span>
+        <span aria-hidden="true">{t.header.online}</span>
+        <span class="sr-only">{t.header.onlineLabel}</span>
+      </span>
+
+      <a
+        href={homePath(otherLocale)}
+        hreflang={otherLocale}
+        lang={otherLocale}
+        class="tone-muted no-underline hover:underline"
+      >
+        {otherLocale === 'en' ? 'en' : 'pt'}
+        <span class="sr-only"> — {t.header.switchTo}</span>
+      </a>
+
+      <button
+        type="button"
+        class="js-only inline-flex size-9 items-center justify-center rounded-md border border-line text-fg hover:border-muted"
+        data-theme-toggle
+        data-label-dark={t.header.themeToDark}
+        data-label-light={t.header.themeToLight}
+        aria-label={t.header.themeToLight}
+      >
+        <Sun class="theme-icon-sun size-4" aria-hidden="true" />
+        <Moon class="theme-icon-moon size-4" aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+
+  <nav aria-label={t.a11y.mainNav}>
+    <ul class="flex flex-wrap gap-x-4 gap-y-1">
+      {nav.map((item) => (
+        <li>
+          <a href={item.href} class="tone-blue no-underline hover:underline">
+            <span class="tone-muted" aria-hidden="true">
+              ~/
+            </span>
+            {item.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+</header>
+
+<style>
+  /* Mostra o ícone do tema para o qual o botão vai mudar. */
+  :global([data-theme='dark']) .theme-icon-moon,
+  :global([data-theme='light']) .theme-icon-sun {
+    display: none;
+  }
+</style>
+
+<script>
+  import { getTheme, THEME_EVENT, toggleTheme } from '../../utils/theme';
+
+  const button = document.querySelector<HTMLButtonElement>('[data-theme-toggle]');
+  if (button) {
+    const sync = () => {
+      const next = getTheme() === 'dark' ? 'light' : 'dark';
+      button.setAttribute(
+        'aria-label',
+        button.dataset[next === 'dark' ? 'labelDark' : 'labelLight'] ?? '',
+      );
+    };
+    button.addEventListener('click', () => toggleTheme());
+    document.addEventListener(THEME_EVENT, sync);
+    sync();
+  }
+</script>

@@ -1,0 +1,51 @@
+---
+import { getEntry } from 'astro:content';
+import type { Locale } from '../../config/site';
+import { useTranslations } from '../../i18n/ui';
+import TerminalWindow from '../common/TerminalWindow.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const entry = await getEntry('now', locale);
+if (!entry) throw new Error(`Conteúdo ausente: src/content/now/${locale}.md`);
+const now = entry.data;
+const fields = ['studying', 'reading', 'playing', 'projects', 'interests'] as const;
+---
+
+<TerminalWindow id="now" title={t.sections.now} command="cat now.md" bar="~/now.md">
+  <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr] sm:text-base">
+    {fields.map((key) => (
+      <>
+        <dt class="font-bold tone-yellow">{t.now[key]}:</dt>
+        <dd class="mb-2 sm:mb-0">
+          {now[key].length > 0 ? (
+            <ul class="list-none">
+              {now[key].map((item) => (
+                <li>
+                  <span class="tone-muted" aria-hidden="true">
+                    •{' '}
+                  </span>
+                  {item}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span class="tone-muted">— {t.now.empty}</span>
+          )}
+        </dd>
+      </>
+    ))}
+  </dl>
+  {now.updated && (
+    <p class="mt-4 text-sm tone-muted">
+      {t.now.updated}{' '}
+      <time datetime={now.updated.toISOString().slice(0, 10)}>
+        {now.updated.toLocaleDateString(locale, { dateStyle: 'long', timeZone: 'UTC' })}
+      </time>
+    </p>
+  )}
+</TerminalWindow>

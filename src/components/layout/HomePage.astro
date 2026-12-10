@@ -1,0 +1,41 @@
+---
+/** Conteúdo da home, compartilhado entre pt-BR (/) e inglês (/en/). */
+import type { Locale } from '../../config/site';
+import { useTranslations } from '../../i18n/ui';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import InfinitySymbol from '../common/InfinitySymbol.astro';
+import Fastfetch from '../profile/Fastfetch.astro';
+import Interests from '../profile/Interests.astro';
+import MarkdownSection from '../profile/MarkdownSection.astro';
+import Now from '../profile/Now.astro';
+import ProjectList from '../projects/ProjectList.astro';
+import InteractiveTerminal from '../terminal/InteractiveTerminal.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+---
+
+<BaseLayout locale={locale}>
+  <Fastfetch locale={locale} />
+  <ProjectList locale={locale} />
+  <MarkdownSection id="about" file="about" title={t.sections.about} locale={locale} />
+  <MarkdownSection
+    id="neurodiversity"
+    file="neurodiversity"
+    title={t.sections.neurodiversity}
+    locale={locale}
+  >
+    <InfinitySymbol
+      slot="aside"
+      label={t.neurodiversity.symbolLabel}
+      class="w-28 shrink-0 sm:w-36"
+    />
+  </MarkdownSection>
+  <Interests locale={locale} />
+  <Now locale={locale} />
+  <InteractiveTerminal locale={locale} />
+</BaseLayout>

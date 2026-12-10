@@ -1,0 +1,37 @@
+---
+/** Um nível da árvore de `tree ~/interests`, como lista aninhada. */
+import type { InterestNode } from '../../config/interests';
+import type { Locale } from '../../config/site';
+
+interface Props {
+  nodes: InterestNode[];
+  locale: Locale;
+  /** Prefixo herdado (`│   ` ou espaços) dos níveis acima. */
+  prefix?: string;
+}
+
+const { nodes, locale, prefix = '' } = Astro.props;
+---
+
+<ul class="list-none">
+  {nodes.map((node, index) => {
+    const last = index === nodes.length - 1;
+    const children = node.children ?? [];
+    const isDir = children.length > 0;
+    return (
+      <li>
+        <span class="whitespace-pre tone-muted" aria-hidden="true">
+          {prefix + (last ? '└── ' : '├── ')}
+        </span>
+        <span class:list={[isDir && 'font-bold', isDir && `tone-${node.tone ?? 'blue'}`]}>
+          {node.name}
+          {isDir && <span aria-hidden="true">/</span>}
+        </span>
+        {node.note && <span class="tone-muted"> # {node.note[locale]}</span>}
+        {isDir && (
+          <Astro.self nodes={children} locale={locale} prefix={prefix + (last ? '    ' : '│   ')} />
+        )}
+      </li>
+    );
+  })}
+</ul>

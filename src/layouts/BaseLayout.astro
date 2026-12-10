@@ -1,0 +1,107 @@
+---
+import { Font } from 'astro:assets';
+import Footer from '../components/layout/Footer.astro';
+import Header from '../components/layout/Header.astro';
+import { interests } from '../config/interests';
+import { profile } from '../config/profile';
+import { projects } from '../config/projects';
+import { defaultLocale, locales, site, type Locale } from '../config/site';
+import { homePath, useTranslations } from '../i18n/ui';
+import '../styles/global.css';
+
+interface Props {
+  locale: Locale;
+  title?: string;
+  description?: string;
+  /** Páginas como a 404 não entram no índice. */
+  noindex?: boolean;
+}
+
+const { locale, noindex = false } = Astro.props;
+const t = useTranslations(locale);
+const title = Astro.props.title ?? t.meta.title;
+const description = Astro.props.description ?? t.meta.description;
+const canonical = new URL(Astro.url.pathname, site.url).href;
+const ogImage = new URL(site.ogImage, site.url).href;
+const alternates = locales.map((l) => ({ locale: l, href: new URL(homePath(l), site.url).href }));
+
+const personSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'Person',
+  name: profile.name,
+  givenName: profile.givenName,
+  url: site.url,
+  jobTitle: profile.jobTitle[locale],
+  address: {
+    '@type': 'PostalAddress',
+    addressLocality: profile.city,
+    addressCountry: profile.countryCode,
+  },
+  sameAs: projects.filter((p) => p.name === 'linkedin' || p.name === 'blog').map((p) => p.url),
+  knowsAbout: interests.flatMap((category) => (category.children ?? []).map((node) => node.name)),
+};
+
+// Aplica o tema salvo antes da primeira pintura (sem flash) e marca que há JS.
+const themeScript = `(()=>{const d=document.documentElement;d.dataset.js='';try{const t=localStorage.getItem('theme');if(t==='light'||t==='dark')d.dataset.theme=t}catch(e){}const m=document.querySelector('meta[name="theme-color"]');if(m&&d.dataset.theme==='light')m.content='${site.themeColor.light}'})()`;
+---
+
+<!doctype html>
+<html lang={locale} data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content={site.themeColor.dark} />
+    <script is:inline set:html={themeScript} />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="author" content={site.author} />
+    {noindex && <meta name="robots" content="noindex" />}
+    {!noindex && <link rel="canonical" href={canonical} />}
+    {!noindex && alternates.map((a) => <link rel="alternate" hreflang={a.locale} href={a.href} />)}
+    {!noindex && (
+      <link
+        rel="alternate"
+        hreflang="x-default"
+        href={new URL(homePath(defaultLocale), site.url).href}
+      />
+    )}
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.author} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={t.meta.ogLocale} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <Font cssVariable="--font-jetbrains-mono" preload={[{ weight: '400' }]} />
+    <script type="application/ld+json" set:html={JSON.stringify(personSchema)} />
+  </head>
+  <body class="min-h-dvh bg-bg text-fg">
+    <a
+      href="#content"
+      class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-surface focus:px-4 focus:py-2"
+    >
+      {t.a11y.skipToContent}
+    </a>
+    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
+      <Header locale={locale} />
+      <main id="content" tabindex="-1" class="flex flex-col gap-6 focus:outline-none sm:gap-8">
+        <slot />
+      </main>
+      <Footer locale={locale} />
+    </div>
+  </body>
+</html>
