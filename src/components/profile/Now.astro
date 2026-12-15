@@ -13,7 +13,7 @@ const t = useTranslations(locale);
 const entry = await getEntry('now', locale);
 if (!entry) throw new Error(`Conteúdo ausente: src/content/now/${locale}.md`);
 const now = entry.data;
-const fields = ['studying', 'reading', 'playing', 'projects', 'interests'] as const;
+const fields = ['studying', 'reading', 'playing', 'projects'] as const;
 ---
 
 <TerminalWindow id="now" title={t.sections.now} command="cat now.md" bar="~/now.md">
@@ -29,7 +29,7 @@ const fields = ['studying', 'reading', 'playing', 'projects', 'interests'] as co
                   <span class="tone-muted" aria-hidden="true">
                     •{' '}
                   </span>
-                  {item}
+                  {typeof item === 'string' ? item : <a href={item.href}>{item.text}</a>}
                 </li>
               ))}
             </ul>

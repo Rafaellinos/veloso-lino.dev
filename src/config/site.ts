@@ -22,4 +22,7 @@ export const site = {
   ogImage: '/og.png',
 } as const;
 
-export const prompt = `${site.user}@${site.host}:~$`;
+/** Prompt do shell; `path` é o diretório atual já formatado (`~`, `~/interests`). */
+export const promptFor = (path: string): string => `${site.user}@${site.host}:${path}$`;
+
+export const prompt = promptFor('~');

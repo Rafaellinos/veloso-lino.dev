@@ -15,6 +15,13 @@
   --purple: #d2a8ff;
   --yellow: #e3b341;
   --red: #ffa198;
+  /* Destaque das janelas no hover, inspirado no tema Sweet do KDE. */
+  --sweet-1: #c74ded;
+  --sweet-2: #ff4fa3;
+  --sweet-3: #00c1e4;
+  --dot-close: #ed254e;
+  --dot-min: #f9dc5c;
+  --dot-max: #71f79f;
   color-scheme: dark;
 }
 
@@ -29,6 +36,12 @@
   --purple: #8250df;
   --yellow: #7d4e00;
   --red: #cf222e;
+  --sweet-1: #9a2cc0;
+  --sweet-2: #d6247a;
+  --sweet-3: #0089a8;
+  --dot-close: #d1243f;
+  --dot-min: #c99a06;
+  --dot-max: #1f9d55;
   color-scheme: light;
 }
 
@@ -125,6 +138,31 @@
     border: 1px solid var(--border);
     border-radius: 0.75rem;
     overflow: hidden;
+    transition:
+      border-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+
+  /*
+   * Hover/foco no estilo Sweet: borda em degradê roxo, rosa e ciano, um brilho
+   * leve e os botões da barra de título coloridos. Só com mouse de verdade
+   * (sem hover "grudado" no toque) e sem animação contínua.
+   */
+  @media (hover: hover) {
+    .window:hover {
+      border-color: transparent;
+      background:
+        linear-gradient(var(--surface), var(--surface)) padding-box,
+        linear-gradient(135deg, var(--sweet-1), var(--sweet-2), var(--sweet-3)) border-box;
+      box-shadow: 0 0.5rem 1.75rem -0.75rem color-mix(in srgb, var(--sweet-1) 45%, transparent);
+    }
+  }
+
+  .window:focus-within {
+    border-color: transparent;
+    background:
+      linear-gradient(var(--surface), var(--surface)) padding-box,
+      linear-gradient(135deg, var(--sweet-1), var(--sweet-2), var(--sweet-3)) border-box;
   }
 
   .titlebar {
@@ -147,6 +185,19 @@
     height: 0.625rem;
     border-radius: 9999px;
     background: var(--border);
+    transition: background-color 200ms ease;
+  }
+
+  @media (hover: hover) {
+    .window:hover .dots > span:nth-child(1) {
+      background: var(--dot-close);
+    }
+    .window:hover .dots > span:nth-child(2) {
+      background: var(--dot-min);
+    }
+    .window:hover .dots > span:nth-child(3) {
+      background: var(--dot-max);
+    }
   }
 
   /* Cursor de bloco estático: sem piscar (WCAG 2.2.2). */

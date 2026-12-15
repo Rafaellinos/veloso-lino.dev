@@ -34,7 +34,12 @@ export const profile = {
       value: { 'pt-BR': 'Desenvolvedor de software', en: 'Software developer' },
     },
     { label: { 'pt-BR': 'OS', en: 'OS' }, value: { 'pt-BR': 'Linux', en: 'Linux' } },
-    { label: { 'pt-BR': 'Shell', en: 'Shell' }, value: { 'pt-BR': 'Zsh', en: 'Zsh' } },
+    { label: { 'pt-BR': 'Shell', en: 'Shell' }, value: { 'pt-BR': 'fish', en: 'fish' } },
+    { label: { 'pt-BR': 'DE', en: 'DE' }, value: { 'pt-BR': 'KDE Plasma', en: 'KDE Plasma' } },
+    {
+      label: { 'pt-BR': 'Terminal', en: 'Terminal' },
+      value: { 'pt-BR': 'kitty', en: 'kitty' },
+    },
     {
       label: { 'pt-BR': 'Identidade', en: 'Identity' },
       value: { 'pt-BR': 'Autista', en: 'Autistic' },

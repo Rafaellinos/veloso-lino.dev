@@ -19,7 +19,15 @@ export interface Segment {
 
 export type Line = Segment[];
 
-export type TerminalAction = { type: 'clear' } | { type: 'exit' } | { type: 'theme'; theme: Theme };
+export type TerminalAction =
+  | { type: 'clear' }
+  | { type: 'exit' }
+  | { type: 'theme'; theme: Theme }
+  /** Muda o diretório atual (segmentos relativos à home). */
+  | { type: 'cd'; cwd: string[] };
+
+/** Item da seção `now`: texto ou link. */
+export type NowItem = string | { text: string; href: string };
 
 export interface CommandResult {
   lines: Line[];
@@ -32,12 +40,13 @@ export interface TerminalContent {
   neurodiversity: string[];
   now: {
     updated?: string;
-    studying: string[];
-    reading: string[];
-    playing: string[];
-    projects: string[];
-    interests: string[];
+    studying: NowItem[];
+    reading: NowItem[];
+    playing: NowItem[];
+    projects: NowItem[];
   };
+  /** Markdown bruto dos arquivos de interesse, por id (`geek/manga`). */
+  interests: Record<string, string>;
 }
 
 export interface CommandContext {
@@ -48,6 +57,8 @@ export interface CommandContext {
   history: readonly string[];
   now: Date;
   theme: Theme;
+  /** Diretório atual, relativo à home (`[]` é `~`). */
+  cwd: readonly string[];
 }
 
 export interface ParsedCommand {

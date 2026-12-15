@@ -3,11 +3,12 @@
  * Terminal interativo: só uma simulação no navegador (ver controller.ts).
  * Sem JavaScript, mostra um aviso; o conteúdo continua nas seções acima.
  */
-import { getEntry } from 'astro:content';
 import { prompt, type Locale } from '../../config/site';
 import { useTranslations } from '../../i18n/ui';
+import { getCollection, getEntry } from 'astro:content';
 import { markdownToParagraphs } from '../../utils/markdown';
 import { publicCommands } from '../../utils/terminal/commands';
+import { interestSources } from '../../utils/terminal/fs';
 import type { TerminalContent } from '../../utils/terminal/types';
 import TerminalWindow from '../common/TerminalWindow.astro';
 
@@ -18,13 +19,20 @@ interface Props {
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 
-const [about, neurodiversity, now] = await Promise.all([
+const [about, neurodiversity, now, interestEntries] = await Promise.all([
   getEntry('pages', `${locale}/about`),
   getEntry('pages', `${locale}/neurodiversity`),
   getEntry('now', locale),
+  getCollection('interests'),
 ]);
 if (!about || !neurodiversity || !now)
   throw new Error(`Conteúdo do terminal ausente para ${locale}`);
+
+// Arquivos de interesse (só em inglês, como arquivos de verdade num disco).
+const interests = Object.fromEntries(interestEntries.map((e) => [e.id, e.body ?? '']));
+const missing = interestSources().filter((id) => !(id in interests));
+if (missing.length > 0)
+  throw new Error(`Faltam arquivos em src/content/interests: ${missing.join(', ')}`);
 
 const { updated, ...lists } = now.data;
 const content: TerminalContent = {
@@ -36,10 +44,11 @@ const content: TerminalContent = {
       ? { updated: updated.toLocaleDateString(locale, { dateStyle: 'long', timeZone: 'UTC' }) }
       : {}),
   },
+  interests,
 };
 // `<` escapado para que o JSON nunca feche a tag <script>.
 const payload = JSON.stringify({ locale, content }).replace(/</g, '\\u003c');
-const quick = publicCommands().filter((name) => name !== 'clear' && name !== 'exit');
+const quick = publicCommands().filter((name) => !['clear', 'exit', 'cd'].includes(name));
 ---
 
 <TerminalWindow
@@ -73,7 +82,9 @@ const quick = publicCommands().filter((name) => name !== 'clear' && name !== 'ex
         autocomplete="off"
       >
         <label for="terminal-input" class="shrink-0 text-sm font-bold tone-green">
-          <span aria-hidden="true">{prompt}</span>
+          <span aria-hidden="true" data-terminal-prompt>
+            {prompt}
+          </span>
           <span class="sr-only">{t.terminal.inputLabel}</span>
         </label>
         <input

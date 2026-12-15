@@ -34,6 +34,8 @@ ou filtre pelo nome com `npx vitest run -t "Tab"`.
 | campos do fastfetch, arte ASCII      | `src/config/profile.ts`                        |
 | sites do `ls -la ~/projects`         | `src/config/projects.ts`                       |
 | árvore de interesses                 | `src/config/interests.ts`                      |
+| arquivos `.md` de cada interesse     | `src/content/interests/<categoria>/<nome>.md`  |
+| `~/.bashrc` (arquivo oculto)         | `src/config/bashrc.ts`                         |
 | URL, usuário/host do prompt          | `src/config/site.ts`                           |
 | textos de interface (pt-BR e inglês) | `src/i18n/ui.ts`                               |
 | "sobre mim" e "neurodiversidade"     | `src/content/pages/<idioma>/*.md`              |
@@ -66,9 +68,12 @@ src/
 ## Terminal interativo
 
 É só uma simulação no navegador: nenhum comando real é executado e não há
-`eval`. Comandos: `help whoami fastfetch about neurodiversity ls projects
-interests now clear history pwd date theme exit`, além de `cat`, `echo` e
-alguns easter eggs. ↑/↓ navegam no histórico, Tab completa (com o campo vazio,
+`eval`. Comandos: `help whoami fastfetch about neurodiversity ls cd projects
+interests now clear history pwd date theme exit`, além de `cat`, `tree`, `echo`
+e alguns easter eggs. Há um sistema de arquivos virtual
+(`src/utils/terminal/fs.ts`), montado a partir de `src/config`: `cd` navega
+dentro de `~`, `ls` aceita `-l`, `-a` e `-A`, e cada interesse tem um
+`~/interests/<categoria>/<nome>/<nome>.md` (só em inglês) que o `cat` mostra. ↑/↓ navegam no histórico, Tab completa (com o campo vazio,
 Tab só move o foco), Ctrl+L limpa e Ctrl+C cancela a linha. Todo o conteúdo
 também existe sem JavaScript, nas seções da página.
 

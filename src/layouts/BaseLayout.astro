@@ -37,7 +37,9 @@ const personSchema = {
     addressLocality: profile.city,
     addressCountry: profile.countryCode,
   },
-  sameAs: projects.filter((p) => p.name === 'linkedin' || p.name === 'blog').map((p) => p.url),
+  sameAs: projects
+    .filter((p) => ['linkedin', 'blog', 'myanimelist'].includes(p.name))
+    .map((p) => p.url),
   knowsAbout: interests.flatMap((category) => (category.children ?? []).map((node) => node.name)),
 };
 

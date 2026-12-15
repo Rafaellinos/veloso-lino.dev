@@ -1,5 +1,5 @@
 ---
-import { ArrowUpRight, Briefcase, Heart, NotebookPen, Wallet } from '@lucide/astro';
+import { ArrowUpRight, Briefcase, Heart, NotebookPen, Tv, Wallet } from '@lucide/astro';
 import { projects, type Project } from '../../config/projects';
 import type { Locale } from '../../config/site';
 import { useTranslations } from '../../i18n/ui';
@@ -16,6 +16,7 @@ const icons = {
   heart: Heart,
   wallet: Wallet,
   briefcase: Briefcase,
+  tv: Tv,
 } satisfies Record<Project['icon'], unknown>;
 ---
 

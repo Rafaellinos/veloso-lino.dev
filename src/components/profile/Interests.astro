@@ -1,6 +1,6 @@
 ---
-import { countTree, interests } from '../../config/interests';
 import type { Locale } from '../../config/site';
+import { countTree, interestsDir } from '../../utils/terminal/fs';
 import { useTranslations } from '../../i18n/ui';
 import TerminalWindow from '../common/TerminalWindow.astro';
 import InterestTree from './InterestTree.astro';
@@ -11,7 +11,7 @@ interface Props {
 
 const { locale } = Astro.props;
 const t = useTranslations(locale);
-const { dirs, files } = countTree(interests);
+const { dirs, files } = countTree(interestsDir);
 ---
 
 <TerminalWindow
@@ -22,7 +22,7 @@ const { dirs, files } = countTree(interests);
 >
   <div class="overflow-x-auto text-sm sm:text-base">
     <p class="font-bold tone-blue">interests/</p>
-    <InterestTree nodes={interests} locale={locale} />
+    <InterestTree nodes={interestsDir.children} locale={locale} />
     <p class="mt-4 tone-muted">{t.interests.summary(dirs, files)}</p>
   </div>
 </TerminalWindow>

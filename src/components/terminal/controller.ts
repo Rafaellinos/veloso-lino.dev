@@ -1,7 +1,8 @@
-import { prompt, type Locale } from '../../config/site';
+import { promptFor, type Locale } from '../../config/site';
 import { useTranslations } from '../../i18n/ui';
 import { execute, rich } from '../../utils/terminal/commands';
 import { complete } from '../../utils/terminal/completion';
+import { displayPath } from '../../utils/terminal/fs';
 import { CommandHistory } from '../../utils/terminal/history';
 import { parse } from '../../utils/terminal/parser';
 import type { Line, Segment, TerminalContent } from '../../utils/terminal/types';
@@ -13,6 +14,7 @@ export const SELECTORS = {
   output: '[data-terminal-output]',
   form: '[data-terminal-form]',
   input: '[data-terminal-input]',
+  prompt: '[data-terminal-prompt]',
   reopen: '[data-terminal-reopen]',
   run: '[data-run]',
 } as const;
@@ -85,13 +87,16 @@ export function mountTerminal(root: HTMLElement, options: TerminalOptions): Term
   const form = query<HTMLFormElement>(root, SELECTORS.form);
   const input = query<HTMLInputElement>(root, SELECTORS.input);
   const reopen = query<HTMLButtonElement>(root, SELECTORS.reopen);
+  const promptLabel = query<HTMLElement>(root, SELECTORS.prompt);
+  /** Diretório atual, relativo à home. */
+  let cwd: string[] = [];
 
   const print = (...lines: Line[]) => {
     output.append(...lines.map((line) => renderLine(doc, line)));
     output.scrollTop = output.scrollHeight;
   };
   const echo = (raw: string) =>
-    print([{ text: prompt, tone: 'green', bold: true }, { text: ` ${raw}` }]);
+    print([{ text: promptFor(displayPath(cwd)), tone: 'green', bold: true }, { text: ` ${raw}` }]);
 
   const minimize = () => {
     terminalWindow.hidden = true;
@@ -120,6 +125,7 @@ export function mountTerminal(root: HTMLElement, options: TerminalOptions): Term
       history: history.entries,
       now: now(),
       theme: getTheme(doc),
+      cwd,
     });
 
     if (result.action?.type === 'clear') {
@@ -130,6 +136,10 @@ export function mountTerminal(root: HTMLElement, options: TerminalOptions): Term
     print(...result.lines);
     if (result.action?.type === 'theme') setTheme(result.action.theme, doc);
     if (result.action?.type === 'exit') minimize();
+    if (result.action?.type === 'cd') {
+      cwd = result.action.cwd;
+      promptLabel.textContent = promptFor(displayPath(cwd));
+    }
   };
 
   form.addEventListener('submit', (event) => {
@@ -149,7 +159,7 @@ export function mountTerminal(root: HTMLElement, options: TerminalOptions): Term
     } else if (event.key === 'Tab' && !event.shiftKey && input.value.trim() !== '') {
       // Com o campo vazio, Tab segue o fluxo normal de foco: o terminal nunca prende o teclado.
       event.preventDefault();
-      const { value, options: choices } = complete(input.value);
+      const { value, options: choices } = complete(input.value, cwd);
       if (choices.length > 0) {
         echo(input.value);
         print(choices.map((choice): Segment => ({ text: `${choice}  `, tone: 'green' })));

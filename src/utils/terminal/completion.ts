@@ -1,4 +1,5 @@
-import { argumentsFor, publicCommands } from './commands';
+import { argumentsFor, pathsFor, publicCommands } from './commands';
+import { isHidden, lookup, resolvePath, type Path } from './fs';
 
 export interface Completion {
   /** Novo valor do campo. Igual à entrada quando não há o que completar. */
@@ -31,8 +32,21 @@ function completeWord(
     : { word: partial, options: matches };
 }
 
+/** Caminhos que começam com `partial`, relativos ao diretório atual. */
+function pathCandidates(kind: 'all' | 'dirs', partial: string, cwd: Path): string[] {
+  const dirPart = partial.slice(0, partial.lastIndexOf('/') + 1);
+  const namePart = partial.slice(dirPart.length);
+  const path = resolvePath(cwd, dirPart || '.');
+  const dir = path === 'outside' ? undefined : lookup(path);
+  if (dir?.kind !== 'dir') return [];
+  return dir.children
+    .filter((child) => namePart.startsWith('.') || !isHidden(child))
+    .filter((child) => kind === 'all' || child.kind === 'dir')
+    .map((child) => dirPart + child.name + (child.kind === 'dir' ? '/' : ''));
+}
+
 /** Completa o nome do comando ou o argumento sendo digitado (Tab). */
-export function complete(input: string): Completion {
+export function complete(input: string, cwd: Path = []): Completion {
   const value = input.replace(/^\s+/, '');
   const firstSpace = value.search(/\s/);
 
@@ -45,6 +59,11 @@ export function complete(input: string): Completion {
   const lastSpace = value.search(/\s\S*$/);
   const base = value.slice(0, lastSpace + 1);
   const partial = value.slice(lastSpace + 1);
-  const { word, options } = completeWord(partial, argumentsFor(name));
+  const kind = pathsFor(name);
+  const candidates = [
+    ...argumentsFor(name),
+    ...(kind && !partial.startsWith('-') ? pathCandidates(kind, partial, cwd) : []),
+  ];
+  const { word, options } = completeWord(partial, candidates);
   return { value: options.length ? input : base + word, options };
 }

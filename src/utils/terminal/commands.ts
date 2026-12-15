@@ -1,8 +1,23 @@
-import { countTree, interests, toTreeLines } from '../../config/interests';
+import { bashrc } from '../../config/bashrc';
 import { asciiArt, profile } from '../../config/profile';
-import { projects } from '../../config/projects';
 import { site } from '../../config/site';
-import type { CommandContext, CommandResult, Line, ParsedCommand, Segment } from './types';
+import {
+  absolutePath,
+  countTree,
+  displayPath,
+  home,
+  isHidden,
+  lookup,
+  resolvePath,
+  treeLines,
+  type DirNode,
+  type FileNode,
+  type FsNode,
+  type LinkNode,
+  type Path,
+} from './fs';
+import { markdownToLines } from './markdown';
+import type { CommandContext, CommandResult, Line, NowItem, ParsedCommand, Segment } from './types';
 
 type Run = (args: string[], ctx: CommandContext) => CommandResult;
 
@@ -10,15 +25,17 @@ interface CommandDefinition {
   run: Run;
   /** Easter eggs e utilitários fora do `help`. */
   hidden?: boolean;
-  /** Argumentos sugeridos pelo Tab. */
+  /** Argumentos fixos sugeridos pelo Tab. */
   args?: readonly string[];
+  /** O Tab também completa caminhos: todos ou só diretórios. */
+  paths?: 'all' | 'dirs';
 }
 
-const FILES = ['about.md', 'neurodiversity.md', 'now.md'] as const;
-const DIRS = ['projects/', 'interests/'] as const;
 const PALETTE = ['green', 'blue', 'purple', 'yellow'] as const;
+const LS_FLAGS = 'alAh';
 
 const out = (...lines: Line[]): CommandResult => ({ lines });
+const fail = (text: string): CommandResult => out([{ text, tone: 'error' }]);
 const blank: Line = [];
 
 /**
@@ -60,78 +77,251 @@ function fastfetch(ctx: CommandContext): CommandResult {
   );
 }
 
-function listProjects(ctx: CommandContext): CommandResult {
-  return out(
-    [{ text: `${ctx.t.projects.total} ${projects.length}`, tone: 'muted' }],
-    ...projects.map((project): Line => [
-      { text: project.symlink ? 'lrwxrwxrwx ' : 'drwxr-xr-x ', tone: 'muted' },
-      {
-        text: project.symlink ? `${project.name} -> ${project.host}` : `${project.name}/`,
-        tone: project.tone,
-        bold: true,
-        href: project.url,
-      },
-      {
-        text: `  ${project.title[ctx.locale]} — ${project.description[ctx.locale]}`,
-        tone: 'muted',
-      },
-    ]),
-  );
-}
+const nowItem = (item: NowItem): Segment =>
+  typeof item === 'string' ? { text: item } : { text: item.text, href: item.href };
 
-function listInterests(ctx: CommandContext): CommandResult {
-  const { dirs, files } = countTree(interests);
-  return out(
-    [{ text: 'interests/', tone: 'blue', bold: true }],
-    ...toTreeLines(interests).map((line): Line => [
-      { text: line.prefix, tone: 'muted' },
-      {
-        text: line.isDir ? `${line.name}/` : line.name,
-        ...(line.isDir ? { tone: line.tone ?? 'blue', bold: true } : {}),
-      },
-      ...(line.note ? [{ text: `  # ${line.note[ctx.locale]}`, tone: 'muted' as const }] : []),
-    ]),
-    blank,
-    [{ text: ctx.t.interests.summary(dirs, files), tone: 'muted' }],
-  );
-}
-
-function showNow(ctx: CommandContext): CommandResult {
+function nowLines(ctx: CommandContext): Line[] {
   const { now } = ctx.content;
-  const fields = (['studying', 'reading', 'playing', 'projects', 'interests'] as const).filter(
+  const fields = (['studying', 'reading', 'playing', 'projects'] as const).filter(
     (key) => now[key].length > 0,
   );
-  if (fields.length === 0) return out(rich(ctx.t.terminal.nowEmpty, 'muted'));
-  return out(
+  if (fields.length === 0) return [rich(ctx.t.terminal.nowEmpty, 'muted')];
+  return [
     ...fields.flatMap((key): Line[] => [
       [{ text: `${ctx.t.now[key]}:`, tone: 'yellow', bold: true }],
-      ...now[key].map((item): Line => [{ text: '  • ', tone: 'muted' }, { text: item }]),
+      ...now[key].map((item): Line => [{ text: '  • ', tone: 'muted' }, nowItem(item)]),
     ]),
     ...(now.updated
       ? [blank, [{ text: `${ctx.t.now.updated} ${now.updated}`, tone: 'muted' as const }]]
       : []),
-  );
+  ];
 }
 
-function showNeurodiversity(ctx: CommandContext): CommandResult {
-  return out(
+function neurodiversityLines(ctx: CommandContext): Line[] {
+  return [
     [
       { text: '∞ ', tone: 'purple', bold: true },
       { text: ctx.t.sections.neurodiversity, bold: true },
     ],
     blank,
     ...paragraphs(ctx.content.neurodiversity),
+  ];
+}
+
+/** `.bashrc` com um realce de sintaxe simples. */
+function bashrcLines(): Line[] {
+  return bashrc.split('\n').map((row): Line => {
+    if (row === '') return [];
+    if (row.startsWith('#')) return [{ text: row, tone: 'muted' }];
+    const [, keyword = '', name = '', value = ''] = /^(\w+) (\w+)=(.*)$/.exec(row) ?? [];
+    if (!keyword) return [{ text: row }];
+    return [
+      { text: `${keyword} `, tone: 'purple' },
+      { text: name, tone: 'blue' },
+      { text: '=' },
+      { text: value, tone: 'green' },
+    ];
+  });
+}
+
+/** Conteúdo de um arquivo do sistema virtual; `undefined` se o texto não existir. */
+function readFile(file: FileNode, ctx: CommandContext): Line[] | undefined {
+  switch (file.source) {
+    case 'about.md':
+      return paragraphs(ctx.content.about);
+    case 'neurodiversity.md':
+      return neurodiversityLines(ctx);
+    case 'now.md':
+      return nowLines(ctx);
+    case '.bashrc':
+      return bashrcLines();
+    default: {
+      const markdown = ctx.content.interests[file.source];
+      return markdown === undefined ? undefined : markdownToLines(markdown);
+    }
+  }
+}
+
+type Located = { path: string[]; node: FsNode } | { error: string };
+
+/** Resolve o caminho digitado ou devolve a mensagem de erro do comando. */
+function locate(command: string, input: string, ctx: CommandContext): Located {
+  const path = resolvePath(ctx.cwd, input);
+  if (path === 'outside')
+    return { error: ctx.t.terminal.permissionDenied(command, truncate(input)) };
+  const node = lookup(path);
+  return node ? { path, node } : { error: ctx.t.terminal.noSuchFile(command, truncate(input)) };
+}
+
+/** Projetos levam a outro site: em vez de entrar, mostra o link. */
+const externalLines = (link: LinkNode, ctx: CommandContext): Line[] => [
+  [{ text: ctx.t.terminal.external(link.name), tone: 'muted' }],
+  [{ text: link.project.url, tone: link.project.tone, href: link.project.url }],
+];
+
+interface Entry {
+  name: string;
+  node: FsNode;
+  /** Ausente para `..` na home, que fica fora do alcance. */
+  path?: Path;
+}
+
+function permissions(node: FsNode): string {
+  if (node.kind === 'file') return '-rw-r--r--';
+  if (node.kind === 'link' && node.project.symlink) return 'lrwxrwxrwx';
+  return 'drwxr-xr-x';
+}
+
+/** Nome clicável: diretório lista, arquivo abre, projeto leva ao site. */
+function entrySegment(entry: Entry, long: boolean): Segment {
+  const { node, path, name } = entry;
+  if (node.kind === 'link') {
+    const { project } = node;
+    const text = project.symlink ? (long ? `${name} -> ${project.host}` : name) : `${name}/`;
+    return { text, tone: project.tone, bold: true, href: project.url };
+  }
+  const dots = name === '.' || name === '..';
+  const command = path && `${node.kind === 'dir' ? 'ls' : 'cat'} ${displayPath(path)}`;
+  return {
+    text: node.kind === 'dir' && !dots ? `${name}/` : name,
+    ...(node.kind === 'dir' ? { tone: node.tone ?? 'blue', bold: true } : {}),
+    ...(command ? { command } : {}),
+  };
+}
+
+function entryNote(node: FsNode, ctx: CommandContext): Segment[] {
+  if (node.kind === 'link') {
+    const { title, description } = node.project;
+    return [{ text: `  ${title[ctx.locale]} — ${description[ctx.locale]}`, tone: 'muted' }];
+  }
+  if (node.kind === 'dir' && node.note) {
+    return [{ text: `  # ${node.note[ctx.locale]}`, tone: 'muted' }];
+  }
+  return [];
+}
+
+function listEntries(entries: Entry[], long: boolean, ctx: CommandContext): Line[] {
+  if (!long) {
+    return [entries.flatMap((entry): Segment[] => [entrySegment(entry, false), { text: '  ' }])];
+  }
+  return [
+    [{ text: `${ctx.t.projects.total} ${entries.length}`, tone: 'muted' }],
+    ...entries.map((entry): Line => [
+      { text: `${permissions(entry.node)} `, tone: 'muted' },
+      entrySegment(entry, true),
+      ...entryNote(entry.node, ctx),
+    ]),
+  ];
+}
+
+interface LsOptions {
+  long: boolean;
+  /** `-a`: inclui `.`, `..` e ocultos. */
+  all: boolean;
+  /** `-A`: inclui ocultos, sem `.` e `..`. */
+  almostAll: boolean;
+}
+
+function dirEntries(dir: DirNode, path: Path, options: LsOptions): Entry[] {
+  const parentPath = path.slice(0, -1);
+  const dots: Entry[] = options.all
+    ? [
+        { name: '.', node: dir, path },
+        {
+          name: '..',
+          node: lookup(parentPath) ?? dir,
+          ...(path.length > 0 ? { path: parentPath } : {}),
+        },
+      ]
+    : [];
+  const showHidden = options.all || options.almostAll;
+  return [
+    ...dots,
+    ...dir.children
+      .filter((child) => showHidden || !isHidden(child))
+      .map((child): Entry => ({ name: child.name, node: child, path: [...path, child.name] })),
+  ];
+}
+
+function ls(args: string[], ctx: CommandContext): CommandResult {
+  const flags = new Set<string>();
+  const targets: string[] = [];
+  for (const arg of args) {
+    if (arg === '--all') flags.add('a');
+    else if (arg.startsWith('-') && arg.length > 1) {
+      for (const flag of arg.slice(1)) {
+        if (!LS_FLAGS.includes(flag)) {
+          return out(
+            [{ text: ctx.t.terminal.invalidOption('ls', flag), tone: 'error' }],
+            rich(ctx.t.terminal.lsUsage, 'muted'),
+          );
+        }
+        flags.add(flag);
+      }
+    } else targets.push(arg);
+  }
+  const options: LsOptions = {
+    long: flags.has('l'),
+    all: flags.has('a'),
+    almostAll: flags.has('A'),
+  };
+  if (targets.length === 0) targets.push('.');
+
+  const lines = targets.flatMap((target, i): Line[] => {
+    const located = locate('ls', target, ctx);
+    if ('error' in located) return [[{ text: located.error, tone: 'error' }]];
+    const { node, path } = located;
+    const header: Line[] =
+      targets.length > 1 ? [...(i > 0 ? [blank] : []), [{ text: `${target}:`, bold: true }]] : [];
+    const body =
+      node.kind === 'dir'
+        ? listEntries(dirEntries(node, path, options), options.long, ctx)
+        : listEntries([{ name: target, node, path }], options.long, ctx);
+    const atHome = node === home && targets.length === 1 && !options.long;
+    return [...header, ...body, ...(atHome ? [rich(ctx.t.terminal.lsHint, 'muted')] : [])];
+  });
+  return out(...lines);
+}
+
+function tree(args: string[], ctx: CommandContext): CommandResult {
+  const target = args.find((arg) => !arg.startsWith('-')) ?? '.';
+  const located = locate('tree', target, ctx);
+  if ('error' in located) return fail(located.error);
+  const { node, path } = located;
+  if (node.kind !== 'dir') return fail(ctx.t.terminal.notDirectory('tree', truncate(target)));
+  const { dirs, files } = countTree(node);
+  return out(
+    [{ text: target, tone: 'blue', bold: true }],
+    ...treeLines(node, path).map((line): Line => [
+      { text: line.prefix, tone: 'muted' },
+      entrySegment({ name: line.node.name, node: line.node, path: line.path }, false),
+      ...(line.node.kind === 'dir' ? entryNote(line.node, ctx) : []),
+    ]),
+    blank,
+    [{ text: ctx.t.interests.summary(dirs, files), tone: 'muted' }],
   );
 }
 
-const FILE_COMMANDS: Record<(typeof FILES)[number], Run> = {
-  'about.md': (_, ctx) => out(...paragraphs(ctx.content.about)),
-  'neurodiversity.md': (_, ctx) => showNeurodiversity(ctx),
-  'now.md': (_, ctx) => showNow(ctx),
-};
+function cd(args: string[], ctx: CommandContext): CommandResult {
+  const [target = '~'] = args;
+  const located = locate('cd', target, ctx);
+  if ('error' in located) return fail(located.error);
+  const { node, path } = located;
+  if (node.kind === 'link') return out(...externalLines(node, ctx));
+  if (node.kind === 'file') return fail(ctx.t.terminal.notDirectory('cd', truncate(target)));
+  return { lines: [], action: { type: 'cd', cwd: path } };
+}
 
-function isFile(name: string): name is keyof typeof FILE_COMMANDS {
-  return Object.hasOwn(FILE_COMMANDS, name);
+function cat(args: string[], ctx: CommandContext): CommandResult {
+  const [target] = args;
+  if (target === undefined) return fail(ctx.t.terminal.catUsage);
+  const located = locate('cat', target, ctx);
+  if ('error' in located) return fail(located.error);
+  const { node } = located;
+  if (node.kind === 'link') return out(...externalLines(node, ctx));
+  if (node.kind === 'dir') return fail(ctx.t.terminal.isDirectory('cat', truncate(target)));
+  const lines = readFile(node, ctx);
+  return lines ? out(...lines) : fail(ctx.t.terminal.noSuchFile('cat', truncate(target)));
 }
 
 const egg =
@@ -179,39 +369,13 @@ export const commands = new Map<string, CommandDefinition>([
     },
   ],
   ['fastfetch', { run: (_, ctx) => fastfetch(ctx) }],
-  ['about', { run: (args, ctx) => FILE_COMMANDS['about.md'](args, ctx) }],
-  ['neurodiversity', { run: (_, ctx) => showNeurodiversity(ctx) }],
-  [
-    'ls',
-    {
-      args: ['projects/', 'interests/', '-la'],
-      run: (args, ctx) => {
-        const target = args
-          .filter((a) => !a.startsWith('-'))
-          .at(-1)
-          ?.replace(/^~\//, '')
-          .replace(/\/$/, '');
-        if (target === 'projects') return listProjects(ctx);
-        if (target === 'interests') return listInterests(ctx);
-        return out(
-          [
-            ...DIRS.flatMap((dir): Segment[] => [
-              { text: dir, tone: 'blue', bold: true, command: dir.slice(0, -1) },
-              { text: '  ' },
-            ]),
-            ...FILES.flatMap((file): Segment[] => [
-              { text: file, command: `cat ${file}` },
-              { text: '  ' },
-            ]),
-          ],
-          rich(ctx.t.terminal.lsHint, 'muted'),
-        );
-      },
-    },
-  ],
-  ['projects', { run: (_, ctx) => listProjects(ctx) }],
-  ['interests', { run: (_, ctx) => listInterests(ctx) }],
-  ['now', { run: (_, ctx) => showNow(ctx) }],
+  ['about', { run: (_, ctx) => out(...paragraphs(ctx.content.about)) }],
+  ['neurodiversity', { run: (_, ctx) => out(...neurodiversityLines(ctx)) }],
+  ['ls', { args: ['-la'], paths: 'all', run: ls }],
+  ['cd', { paths: 'dirs', run: cd }],
+  ['projects', { run: (_, ctx) => ls(['-la', '~/projects'], ctx) }],
+  ['interests', { run: (_, ctx) => tree(['~/interests'], ctx) }],
+  ['now', { run: (_, ctx) => out(...nowLines(ctx)) }],
   ['clear', { run: () => ({ lines: [], action: { type: 'clear' } }) }],
   [
     'history',
@@ -227,7 +391,7 @@ export const commands = new Map<string, CommandDefinition>([
             ),
     },
   ],
-  ['pwd', { run: () => out([{ text: site.home }]) }],
+  ['pwd', { run: (_, ctx) => out([{ text: absolutePath(ctx.cwd) }]) }],
   [
     'date',
     {
@@ -264,21 +428,8 @@ export const commands = new Map<string, CommandDefinition>([
     },
   ],
   // Utilitários que não aparecem no help.
-  [
-    'cat',
-    {
-      hidden: true,
-      args: FILES,
-      run: (args, ctx) => {
-        const [file] = args;
-        if (file === undefined) return out([{ text: ctx.t.terminal.catUsage, tone: 'error' }]);
-        const name = file.replace(/^~\//, '');
-        return isFile(name)
-          ? FILE_COMMANDS[name](args, ctx)
-          : out([{ text: ctx.t.terminal.noSuchFile(truncate(file)), tone: 'error' }]);
-      },
-    },
-  ],
+  ['cat', { hidden: true, paths: 'all', run: cat }],
+  ['tree', { hidden: true, paths: 'dirs', run: tree }],
   ['echo', { hidden: true, run: (args) => out([{ text: args.join(' ') }]) }],
   // Easter eggs: respostas inofensivas, nenhuma ação real.
   ['sudo', { hidden: true, run: egg('sudo') }],
@@ -297,9 +448,14 @@ export function publicCommands(): string[] {
   return [...commands].filter(([, def]) => !def.hidden).map(([name]) => name);
 }
 
-/** Argumentos que o Tab pode completar para um comando. */
+/** Argumentos fixos que o Tab pode completar para um comando. */
 export function argumentsFor(name: string): readonly string[] {
   return commands.get(name)?.args ?? [];
+}
+
+/** Que tipo de caminho o Tab completa para um comando, se algum. */
+export function pathsFor(name: string): CommandDefinition['paths'] {
+  return commands.get(name)?.paths;
 }
 
 function truncate(text: string, max = 40): string {

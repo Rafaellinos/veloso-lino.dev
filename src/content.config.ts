@@ -13,7 +13,10 @@ const pages = defineCollection({
   }),
 });
 
-const list = z.array(z.string()).default([]);
+/** Item do `now`: texto simples ou link (`{ text, href }`). */
+const list = z
+  .array(z.union([z.string(), z.object({ text: z.string(), href: z.url() })]))
+  .default([]);
 
 /**
  * `now/<idioma>.md`: o que estou fazendo agora. Todos os campos são opcionais;
@@ -27,8 +30,17 @@ const now = defineCollection({
     reading: list,
     playing: list,
     projects: list,
-    interests: list,
   }),
 });
 
-export const collections = { pages, now };
+/**
+ * `interests/<categoria>/<item>.md`: arquivos "escondidos" que o terminal
+ * mostra em `~/interests/<categoria>/<item>/<item>.md`. Cada folha de
+ * src/config/interests.ts precisa do seu arquivo (verificado no build).
+ */
+const interests = defineCollection({
+  loader: glob({ base: './src/content/interests', pattern: '**/*.md', generateId: idFromPath }),
+  schema: z.object({}),
+});
+
+export const collections = { pages, now, interests };

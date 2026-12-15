@@ -28,6 +28,22 @@ describe('complete', () => {
     expect(complete('theme l')).toEqual({ value: 'theme light ', options: [] });
     expect(complete('cat ab')).toEqual({ value: 'cat about.md ', options: [] });
     expect(complete('ls pro')).toEqual({ value: 'ls projects/', options: [] });
+    expect(complete('ls -l')).toEqual({ value: 'ls -la ', options: [] });
+  });
+
+  it('completa caminhos relativos ao diretório atual', () => {
+    expect(complete('cd interests/ge')).toEqual({ value: 'cd interests/geek/', options: [] });
+    expect(complete('cat ~/interests/geek/manga/m').value).toBe(
+      'cat ~/interests/geek/manga/manga.md ',
+    );
+    expect(complete('cat m', ['interests', 'geek', 'manga']).value).toBe('cat manga.md ');
+    expect(complete('cd ../m', ['interests', 'geek']).value).toBe('cd ../music/');
+  });
+
+  it('cd só sugere diretórios e ocultos só com ponto', () => {
+    expect(complete('cd a').value).toBe('cd a');
+    expect(complete('cat .b').value).toBe('cat .bashrc ');
+    expect(complete('cat ').options).not.toContain('.bashrc');
   });
 
   it('aceita maiúsculas no nome do comando', () => {

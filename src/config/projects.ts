@@ -14,7 +14,7 @@ export interface Project {
   /** Exibido como link simbólico (`->`), como em `ls -la`. */
   symlink?: boolean;
   tone: Tone;
-  icon: 'blog' | 'heart' | 'wallet' | 'briefcase';
+  icon: 'blog' | 'heart' | 'wallet' | 'briefcase' | 'tv';
   title: Localized;
   description: Localized;
 }
@@ -67,6 +67,19 @@ export const projects: Project[] = [
     description: {
       'pt-BR': 'Minha trajetória profissional.',
       en: 'My professional path.',
+    },
+  },
+  {
+    name: 'myanimelist',
+    url: 'https://myanimelist.net/profile/nerociffer',
+    host: 'myanimelist.net/profile/nerociffer',
+    symlink: true,
+    tone: 'purple',
+    icon: 'tv',
+    title: { 'pt-BR': 'MyAnimeList', en: 'MyAnimeList' },
+    description: {
+      'pt-BR': 'Minha lista de animes e mangás.',
+      en: 'My anime and manga list.',
     },
   },
 ];

@@ -8,7 +8,10 @@ const MARKUP = `
   <div data-terminal>
     <div data-terminal-window>
       <div data-terminal-output role="log"></div>
-      <form data-terminal-form><input data-terminal-input /></form>
+      <form data-terminal-form>
+        <label><span data-terminal-prompt>rafael@veloso-lino:~$</span></label>
+        <input data-terminal-input />
+      </form>
     </div>
     <button data-terminal-reopen hidden>reabrir</button>
     <button data-run="help" id="quick-help">help</button>
@@ -17,7 +20,8 @@ const MARKUP = `
 const content: TerminalContent = {
   about: ['Sobre.'],
   neurodiversity: ['Neuro.'],
-  now: { studying: [], reading: [], playing: [], projects: [], interests: [] },
+  now: { studying: [], reading: [], playing: [], projects: [] },
+  interests: {},
 };
 
 let terminal: TerminalHandle;
@@ -176,5 +180,19 @@ describe('terminal interativo', () => {
     type('   ');
     type('pwd');
     expect(terminal.history.entries).toEqual(['help', 'pwd']);
+  });
+
+  it('cd atualiza o prompt, o pwd e a base do Tab', () => {
+    const prompt = $<HTMLElement>('[data-terminal-prompt]', root);
+    type('cd interests/geek');
+    expect(prompt.textContent).toBe('rafael@veloso-lino:~/interests/geek$');
+    type('pwd');
+    expect(outputText()).toContain('rafael@veloso-lino:~/interests/geek$ pwd');
+    expect(outputText()).toContain('/home/rafael/interests/geek');
+    input.value = 'cd man';
+    press('Tab');
+    expect(input.value).toBe('cd manga/');
+    type('cd');
+    expect(prompt.textContent).toBe('rafael@veloso-lino:~$');
   });
 });
